@@ -221,6 +221,11 @@ func (p *parser) createTable() (Stmt, error) {
 		return nil, err
 	}
 	s := &CreateTable{}
+	// IF and EXISTS are contextual; a table can still be named "if".
+	if p.peek().is(TokIdent, "if") && p.at(1).is(TokKeyword, "NOT") && p.at(2).is(TokIdent, "exists") {
+		p.pos += 3
+		s.IfNotExists = true
+	}
 	var err error
 	if s.Name, err = p.name("a table name"); err != nil {
 		return nil, err
@@ -290,11 +295,16 @@ func (p *parser) dropTable() (Stmt, error) {
 	if err := p.expectKeyword("TABLE"); err != nil {
 		return nil, err
 	}
-	name, err := p.name("a table name")
-	if err != nil {
+	s := &DropTable{}
+	if p.peek().is(TokIdent, "if") && p.at(1).is(TokIdent, "exists") {
+		p.pos += 2
+		s.IfExists = true
+	}
+	var err error
+	if s.Name, err = p.name("a table name"); err != nil {
 		return nil, err
 	}
-	return &DropTable{Name: name}, nil
+	return s, nil
 }
 
 func (p *parser) insert() (Stmt, error) {

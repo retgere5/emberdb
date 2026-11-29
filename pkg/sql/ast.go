@@ -37,8 +37,9 @@ func (t Type) String() string {
 
 // CreateTable is CREATE TABLE.
 type CreateTable struct {
-	Name    string
-	Columns []ColumnDef
+	Name        string
+	Columns     []ColumnDef
+	IfNotExists bool
 }
 
 // ColumnDef is one column of a CREATE TABLE.
@@ -50,7 +51,10 @@ type ColumnDef struct {
 }
 
 // DropTable is DROP TABLE.
-type DropTable struct{ Name string }
+type DropTable struct {
+	Name     string
+	IfExists bool
+}
 
 // Insert is INSERT INTO. Columns is nil when the statement names no columns,
 // which means all of them, in table order.
@@ -210,10 +214,20 @@ func (s *CreateTable) String() string {
 			cols[i] += " NOT NULL"
 		}
 	}
-	return "CREATE TABLE " + QuoteIdent(s.Name) + " (" + strings.Join(cols, ", ") + ")"
+	prefix := "CREATE TABLE "
+	if s.IfNotExists {
+		prefix += "IF NOT EXISTS "
+	}
+	return prefix + QuoteIdent(s.Name) + " (" + strings.Join(cols, ", ") + ")"
 }
 
-func (s *DropTable) String() string { return "DROP TABLE " + QuoteIdent(s.Name) }
+func (s *DropTable) String() string {
+	prefix := "DROP TABLE "
+	if s.IfExists {
+		prefix += "IF EXISTS "
+	}
+	return prefix + QuoteIdent(s.Name)
+}
 
 func (s *Insert) String() string {
 	var b strings.Builder

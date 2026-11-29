@@ -115,14 +115,20 @@ func decodeTable(name string, b []byte) (*table, error) {
 	return t, nil
 }
 
-// getTable reads the schema of a table.
+// getTable reads the schema of a table and requires that it exists.
 func getTable(tx *db.Tx, name string) (*table, error) {
-	b, found, err := tx.Get(catalogKey(name))
-	if err != nil {
-		return nil, err
-	}
-	if !found {
+	t, err := lookupTable(tx, name)
+	if err == nil && t == nil {
 		return nil, fmt.Errorf("no such table: %s", name)
+	}
+	return t, err
+}
+
+// lookupTable returns nil without an error only when the table is absent.
+func lookupTable(tx *db.Tx, name string) (*table, error) {
+	b, found, err := tx.Get(catalogKey(name))
+	if err != nil || !found {
+		return nil, err
 	}
 	return decodeTable(name, b)
 }

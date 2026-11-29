@@ -57,8 +57,6 @@ func (p *parser) hint() (Token, string) {
 		}
 	case TokKeyword:
 		switch {
-		case t.Text == "NOT" && prev.is(TokIdent, "if") && next.is(TokIdent, "exists"):
-			return prev, "IF NOT EXISTS is not supported yet"
 		case t.Text == "NOT" && next.Kind == TokIdent && negatable[next.Text]:
 			return t, "NOT " + strings.ToUpper(next.Text) + " is not supported yet"
 		case t.Text == "OR" && prev.is(TokKeyword, "INSERT") && next.Kind == TokIdent:
@@ -86,8 +84,6 @@ func (p *parser) hint() (Token, string) {
 			return t, "IN is not supported yet"
 		case w == "on" && next.is(TokIdent, "conflict"):
 			return t, "ON CONFLICT is not supported yet"
-		case w == "exists" && prev.is(TokIdent, "if"):
-			return prev, "IF EXISTS is not supported yet"
 		case w == "autoincrement":
 			return t, "AUTOINCREMENT is not needed: an INTEGER PRIMARY KEY is numbered automatically"
 		case (w == "index" || w == "view" || w == "trigger") && (prev.is(TokKeyword, "CREATE") || prev.is(TokKeyword, "DROP")):

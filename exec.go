@@ -89,6 +89,9 @@ func (x *executor) createTable(s *sql.CreateTable) (*Result, error) {
 	if _, found, err := x.tx.Get(catalogKey(s.Name)); err != nil {
 		return nil, err
 	} else if found {
+		if s.IfNotExists {
+			return &Result{}, nil
+		}
 		return nil, fmt.Errorf("table %s already exists", s.Name)
 	}
 	t := &table{name: s.Name, pk: -1, nextRowID: 1}
@@ -113,9 +116,15 @@ func (x *executor) createTable(s *sql.CreateTable) (*Result, error) {
 }
 
 func (x *executor) dropTable(s *sql.DropTable) (*Result, error) {
-	t, err := getTable(x.tx, s.Name)
+	t, err := lookupTable(x.tx, s.Name)
 	if err != nil {
 		return nil, err
+	}
+	if t == nil {
+		if s.IfExists {
+			return &Result{}, nil
+		}
+		return nil, fmt.Errorf("no such table: %s", s.Name)
 	}
 	var keys [][]byte
 	if err := x.scan(t, tablePrefix(t.id), func(key []byte, _ []interface{}) (bool, error) {

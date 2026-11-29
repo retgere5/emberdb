@@ -8,6 +8,10 @@ import (
 // validInputs are statements the parser must accept. The round-trip test and
 // the fuzz corpus both use them.
 var validInputs = []string{
+	"CREATE TABLE If NOT Exists t (a INTEGER)",
+	"DROP TABLE IF EXISTS t",
+	"CREATE TABLE if (a INTEGER)",
+	"DROP TABLE if",
 	"SELECT 1 + 2 * 3",
 	"SELECT (1 + 2) * 3",
 	"SELECT 1 - 2 - 3",

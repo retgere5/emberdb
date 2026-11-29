@@ -186,8 +186,6 @@ func TestParseUnsupported(t *testing.T) {
 		{"SELECT u.name FROM u", "line 1, column 8: qualified names such as u.name are not supported yet"},
 		{"SELECT 1.5", "line 1, column 8: decimal numbers are not supported, only integers"},
 		{"SELECT .5", "line 1, column 8: decimal numbers are not supported, only integers"},
-		{"CREATE TABLE IF NOT EXISTS t (a INTEGER)", "line 1, column 14: IF NOT EXISTS is not supported yet"},
-		{"DROP TABLE IF EXISTS t", "line 1, column 12: IF EXISTS is not supported yet"},
 		{"CREATE UNIQUE INDEX i ON t (a)", "line 1, column 8: CREATE UNIQUE INDEX is not supported yet"},
 		{"CREATE VIEW v AS SELECT 1", "line 1, column 8: CREATE VIEW is not supported yet"},
 		{"DROP INDEX i", "line 1, column 6: DROP INDEX is not supported yet"},
@@ -219,7 +217,6 @@ func TestParseUnsupported(t *testing.T) {
 	// A script stops at the same place.
 	for _, c := range []struct{ in, want string }{
 		{"SELECT a FROM t GROUP BY a; SELECT 1", "line 1, column 17: GROUP BY is not supported yet"},
-		{"DROP TABLE IF EXISTS t;", "line 1, column 12: IF EXISTS is not supported yet"},
 	} {
 		_, err := ParseAll(c.in)
 		if err == nil || err.Error() != c.want {
