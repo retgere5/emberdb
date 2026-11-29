@@ -155,6 +155,16 @@ func evalBinary(e *sql.Binary, en *env) (interface{}, error) {
 		return nil, nil
 	}
 	switch e.Op {
+	case sql.OpConcat:
+		a, ok := l.(string)
+		if !ok {
+			return nil, fmt.Errorf("cannot apply %s to %s", e.Op, typeName(l))
+		}
+		b, ok := r.(string)
+		if !ok {
+			return nil, fmt.Errorf("cannot apply %s to %s", e.Op, typeName(r))
+		}
+		return a + b, nil
 	case sql.OpEq, sql.OpNe, sql.OpLt, sql.OpLe, sql.OpGt, sql.OpGe:
 		c, err := compareValues(l, r)
 		if err != nil {

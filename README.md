@@ -62,6 +62,7 @@ Each layer comes with an article that walks through its code:
   commits on its own
 - `INTEGER` and `TEXT` columns, `PRIMARY KEY` and `NOT NULL`, NULL handled the
   SQL way, and an `INTEGER PRIMARY KEY` that numbers itself when left out
+- `||` joins two TEXT values and propagates NULL without coercing other types
 - `?` placeholders for values, so user input never has to be pasted into SQL
 - Lookups and range scans on the primary key; other conditions scan the table
 - Crash safety: a write-ahead log of full page images, recovery on open,

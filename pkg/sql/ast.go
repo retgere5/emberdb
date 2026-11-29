@@ -168,9 +168,10 @@ const (
 	OpDiv
 	OpMod
 	OpNeg
+	OpConcat
 )
 
-var opText = [...]string{"OR", "AND", "NOT", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "/", "%", "-"}
+var opText = [...]string{"OR", "AND", "NOT", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "/", "%", "-", "||"}
 
 func (o Op) String() string {
 	if o < 0 || int(o) >= len(opText) {

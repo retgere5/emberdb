@@ -215,9 +215,8 @@ SELECT * FROM users WHERE id IN (1, 2)
 line 1, column 30: IN is not supported yet
 ```
 
-The lexer reads `.` and `||` for the same reason, although the parser accepts
-neither: it can then tell `users.name`, `1.5` and `'a' || 'b'` apart and name
-what each one is. These hints only replace the message of an error the parser
+The lexer reads `.` even though the parser does not accept it: it can then
+tell `users.name` and `1.5` apart and name what each one is. These hints only replace the message of an error the parser
 reports anyway, so they cannot change which statements it accepts. Words like
 GROUP and LEFT are not keywords, so a column can still have that name, and
 the tests check both sides: every hint has a case with its exact message, and

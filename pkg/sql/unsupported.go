@@ -42,8 +42,6 @@ func (p *parser) hint() (Token, string) {
 	switch t.Kind {
 	case TokOp:
 		switch {
-		case t.Text == "||":
-			return t, "the || operator is not supported yet"
 		case t.Text == "." && prev.Kind == TokInt:
 			return prev, "decimal numbers are not supported, only integers"
 		case t.Text == "." && next.Kind == TokInt:

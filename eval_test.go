@@ -47,6 +47,21 @@ func TestEvalValues(t *testing.T) {
 	}, &env{})
 }
 
+func TestEvalConcat(t *testing.T) {
+	checkEval(t, map[string]interface{}{
+		"'ember' || 'db'":   "emberdb",
+		"'a' || '' || 'b'":  "ab",
+		"'a' || 'b' = 'ab'": int64(1),
+		"NULL || 'x'":       nil,
+		"'x' || NULL":       nil,
+	}, &env{})
+	for _, expr := range []string{"1 || 'a'", "'a' || 1"} {
+		if _, err := evalSQL(t, expr, &env{}); err == nil || err.Error() != "cannot apply || to INTEGER" {
+			t.Errorf("%s: expected a TEXT operand error, got %v", expr, err)
+		}
+	}
+}
+
 func TestEvalNull(t *testing.T) {
 	checkEval(t, map[string]interface{}{
 		"NULL + 1":         nil,

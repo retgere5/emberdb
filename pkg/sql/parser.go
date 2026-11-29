@@ -508,6 +508,7 @@ const (
 	precCompare
 	precAdd
 	precMul
+	precConcat // Match SQLite: concatenation binds more tightly than multiplication.
 	precNeg
 )
 
@@ -525,6 +526,7 @@ var binaryOps = map[string]binaryOp{
 	">": {OpGt, precCompare}, ">=": {OpGe, precCompare},
 	"+": {OpAdd, precAdd}, "-": {OpSub, precAdd},
 	"*": {OpMul, precMul}, "/": {OpDiv, precMul}, "%": {OpMod, precMul},
+	"||": {OpConcat, precConcat},
 }
 
 // binary returns the binary operator the token stands for, if any.

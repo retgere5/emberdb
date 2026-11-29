@@ -8,6 +8,7 @@ import (
 // validInputs are statements the parser must accept. The round-trip test and
 // the fuzz corpus both use them.
 var validInputs = []string{
+	"SELECT 'a' || 'b' = 'ab'",
 	"SELECT 1 + 2 * 3",
 	"SELECT (1 + 2) * 3",
 	"SELECT 1 - 2 - 3",

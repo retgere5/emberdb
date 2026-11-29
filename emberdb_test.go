@@ -340,6 +340,19 @@ func TestRowTooLarge(t *testing.T) {
 	}
 }
 
+func TestConcatRowTooLarge(t *testing.T) {
+	d, _ := openSQL(t)
+	mustExec(t, d, "CREATE TABLE big (id INTEGER PRIMARY KEY, body TEXT)")
+	chunk := strings.Repeat("x", 900)
+	mustExec(t, d, "INSERT INTO big VALUES (1, ?)", chunk)
+	if got := execErr(d, "INSERT INTO big VALUES (2, ? || ?)", chunk, chunk); !strings.Contains(got, "row too large") {
+		t.Fatalf("error = %s, want row too large", got)
+	}
+	if got := query(t, d, "SELECT id FROM big"); got != "1" {
+		t.Fatalf("rows after failed insert: %s", got)
+	}
+}
+
 func TestReopen(t *testing.T) {
 	d, path := openSQL(t)
 	setupUsers(t, d)
