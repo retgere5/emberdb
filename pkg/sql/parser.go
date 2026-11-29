@@ -506,6 +506,7 @@ const (
 	precNot
 	precIs
 	precCompare
+	precConcat
 	precAdd
 	precMul
 	precNeg
@@ -525,6 +526,7 @@ var binaryOps = map[string]binaryOp{
 	">": {OpGt, precCompare}, ">=": {OpGe, precCompare},
 	"+": {OpAdd, precAdd}, "-": {OpSub, precAdd},
 	"*": {OpMul, precMul}, "/": {OpDiv, precMul}, "%": {OpMod, precMul},
+	"||": {OpConcat, precConcat},
 }
 
 // binary returns the binary operator the token stands for, if any.

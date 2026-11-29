@@ -20,6 +20,7 @@ var validInputs = []string{
 	"SELECT NOT NOT a",
 	"SELECT - - 1",
 	"SELECT a + 1 IS NULL",
+	"SELECT 'a' || 'b' = 'ab'",
 	"SELECT a = b IS NULL",
 	"SELECT NOT a IS NULL",
 	"SELECT (1 < 2) < 3",

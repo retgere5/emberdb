@@ -182,7 +182,6 @@ func TestParseUnsupported(t *testing.T) {
 		{"SELECT * FROM t WHERE id NOT IN (1, 2)", "line 1, column 26: NOT IN is not supported yet"},
 		{"SELECT * FROM t WHERE v LIKE 'a%'", "line 1, column 25: LIKE is not supported yet"},
 		{"SELECT * FROM t WHERE a BETWEEN 1 AND 2", "line 1, column 25: BETWEEN is not supported yet"},
-		{"SELECT 'a' || 'b'", "line 1, column 12: the || operator is not supported yet"},
 		{"SELECT u.name FROM u", "line 1, column 8: qualified names such as u.name are not supported yet"},
 		{"SELECT 1.5", "line 1, column 8: decimal numbers are not supported, only integers"},
 		{"SELECT .5", "line 1, column 8: decimal numbers are not supported, only integers"},

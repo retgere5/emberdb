@@ -411,3 +411,19 @@ func TestParameterCountMessage(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestConcatOperator(t *testing.T) {
+	d, _ := openSQL(t)
+	if got := query(t, d, "SELECT 'ember' || 'db'"); got != "emberdb" {
+		t.Fatalf("concat = %q, want emberdb", got)
+	}
+	if got := query(t, d, "SELECT 'a' || 'b' = 'ab'"); got != "1" {
+		t.Fatalf("precedence: 'a' || 'b' = 'ab' = %q, want 1", got)
+	}
+	if got := query(t, d, "SELECT NULL || 'x'"); got != "NULL" {
+		t.Fatalf("null concat = %q, want NULL", got)
+	}
+	if _, err := d.Exec("SELECT 1 || 'a'"); err == nil {
+		t.Fatal("expected a type error for 1 || 'a'")
+	}
+}
