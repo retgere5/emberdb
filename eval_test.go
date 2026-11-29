@@ -62,6 +62,28 @@ func TestEvalConcat(t *testing.T) {
 	}
 }
 
+func TestEvalLike(t *testing.T) {
+	checkEval(t, map[string]interface{}{
+		"'apple' LIKE 'a%'":          int64(1),
+		"'Apple' LIKE 'a%'":          int64(0),
+		"'x' NOT LIKE 'a%'":          int64(1),
+		"NOT 'apple' LIKE 'a%'":      int64(0),
+		"'\u732b' LIKE '_'":          int64(1),
+		"'\u732b\u72ac' LIKE '_'":    int64(0),
+		"NULL LIKE '%'":              nil,
+		"'x' NOT LIKE NULL":          nil,
+		"'a' || 'b' LIKE 'a_' AND 1": int64(1),
+	}, &env{})
+	for expr, want := range map[string]string{
+		"1 LIKE 'a'":     "cannot apply LIKE to INTEGER",
+		"'a' NOT LIKE 1": "cannot apply NOT LIKE to INTEGER",
+	} {
+		if _, err := evalSQL(t, expr, &env{}); err == nil || err.Error() != want {
+			t.Errorf("%s: got %v, want %q", expr, err, want)
+		}
+	}
+}
+
 func TestEvalNull(t *testing.T) {
 	checkEval(t, map[string]interface{}{
 		"NULL + 1":         nil,

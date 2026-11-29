@@ -12,7 +12,7 @@ import "strings"
 // notYet names the pieces of SQL that a single word starts.
 var notYet = map[string]string{
 	"having": "HAVING", "union": "UNION", "intersect": "INTERSECT", "except": "EXCEPT",
-	"like": "LIKE", "glob": "GLOB", "regexp": "REGEXP", "between": "BETWEEN",
+	"glob": "GLOB", "regexp": "REGEXP", "between": "BETWEEN",
 	"returning": "RETURNING", "collate": "COLLATE", "default": "DEFAULT",
 	"check": "CHECK", "references": "REFERENCES", "unique": "UNIQUE",
 	"constraint": "CONSTRAINT",
@@ -31,8 +31,8 @@ var joinWords = map[string]bool{
 	"inner": true, "left": true, "right": true, "full": true, "cross": true, "natural": true,
 }
 
-// negatable are the operators that NOT can come before: NOT IN, NOT LIKE.
-var negatable = map[string]bool{"in": true, "like": true, "glob": true, "regexp": true, "between": true}
+// negatable are the operators that NOT can come before: NOT IN and NOT GLOB.
+var negatable = map[string]bool{"in": true, "glob": true, "regexp": true, "between": true}
 
 // hint looks at the next token, where parsing has stopped. When the token
 // starts a piece of SQL that emberdb does not support, hint returns the token

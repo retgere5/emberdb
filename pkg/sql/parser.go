@@ -538,6 +538,20 @@ func binary(t Token) (binaryOp, bool) {
 	return b, ok
 }
 
+// peekBinary also recognizes contextual LIKE without reserving the name.
+func (p *parser) peekBinary() (binaryOp, int) {
+	switch {
+	case p.peek().is(TokIdent, "like"):
+		return binaryOp{OpLike, precCompare}, 1
+	case p.isKeyword("NOT") && p.at(1).is(TokIdent, "like"):
+		return binaryOp{OpNotLike, precCompare}, 2
+	}
+	if b, ok := binary(p.peek()); ok {
+		return b, 1
+	}
+	return binaryOp{}, 0
+}
+
 func (p *parser) expr() (Expr, error) {
 	e, _, err := p.exprAbove(precOr)
 	return e, err
@@ -591,11 +605,11 @@ func (p *parser) exprAbove(min int) (Expr, int, error) {
 			left, height = &IsNull{X: left, Not: not}, height+1
 			continue
 		}
-		b, ok := binary(p.peek())
-		if !ok || b.prec < min {
+		b, width := p.peekBinary()
+		if width == 0 || b.prec < min {
 			return left, height, nil
 		}
-		p.next()
+		p.pos += width
 		right, rh, err := p.exprAbove(b.prec + 1)
 		if err != nil {
 			return nil, 0, err
@@ -606,7 +620,7 @@ func (p *parser) exprAbove(min int) (Expr, int, error) {
 		left, height = &Binary{Op: b.op, L: left, R: right}, height+1
 		// a < b < c reads like a range test but would compare a boolean
 		// with c, so comparisons do not chain.
-		if next, ok := binary(p.peek()); ok && b.prec == precCompare && next.prec == precCompare {
+		if next, width := p.peekBinary(); width != 0 && b.prec == precCompare && next.prec == precCompare {
 			return nil, 0, p.errorAt(p.peek(), "comparison operators cannot be chained")
 		}
 	}

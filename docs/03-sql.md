@@ -31,7 +31,7 @@ BEGIN; COMMIT; ROLLBACK
 ```
 
 Two types, INTEGER and TEXT. Expressions have the usual arithmetic, `||` to
-join strings, comparisons, AND, OR, NOT, IS NULL, and `?` placeholders for
+join strings, comparisons, LIKE, NOT LIKE, AND, OR, NOT, IS NULL, and `?` placeholders for
 values that are bound when the statement runs. There are no joins, subqueries or aggregate
 functions. Each of those would be a project of its own, and none of them
 changes how parsing works.
@@ -125,6 +125,7 @@ level  operators                example
 3      NOT (prefix)             NOT a
 4      IS NULL, IS NOT NULL     a IS NULL
 5      = != <> < <= > >=        a = b
+       LIKE, NOT LIKE           a LIKE 'b%'
 6      + -                      a + b
 7      * / %                    a * b
 8      ||                       a || b
@@ -182,6 +183,11 @@ line 1, column 14: comparison operators cannot be chained
 ```
 
 Parentheses, `(1 < 2) < 3`, still work for anyone who means it.
+
+`LIKE` and `NOT LIKE` bind like other comparisons. Patterns are case
+sensitive, as in PostgreSQL: `%` matches zero or more characters and `_`
+matches one Unicode code point. There is no `ESCAPE` clause. Both operands
+must be TEXT, and a NULL operand yields NULL.
 
 ## Error messages
 
