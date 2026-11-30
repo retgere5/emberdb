@@ -27,12 +27,13 @@ SELECT id, name AS who FROM users WHERE id > ? ORDER BY name DESC LIMIT 10
 UPDATE users SET name = 'Ada' WHERE id = 1
 DELETE FROM users WHERE name IS NULL
 DROP TABLE IF EXISTS users
+CREATE UNIQUE INDEX users_name ON users (name)
 BEGIN; COMMIT; ROLLBACK
 ```
 
 `CREATE TABLE` also takes `IF NOT EXISTS`. IF and EXISTS are not keywords,
 only words the parser looks for in that one place, so a table can still be
-called `if`.
+called `if`. The same goes for INDEX, UNIQUE and ON in `CREATE INDEX`.
 
 Two types, INTEGER and TEXT. Expressions have the usual arithmetic, `||` to
 join strings, comparisons, LIKE, IN and BETWEEN (each with NOT), AND, OR,

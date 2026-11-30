@@ -41,7 +41,7 @@ out to be the simplest way to get it right: if a transaction creates a table
 and then rolls back, the table is gone, with no cache that remembers it.
 
 Rows go under `r`, then the table id as four big-endian bytes, then the row's
-primary key. All rows of a table therefore sit next to each other in the tree,
+primary key. (Indexes, which came later, go under `i`.) All rows of a table therefore sit next to each other in the tree,
 in primary key order. A table without a primary key gets a hidden row id, like
 SQLite's rowid, and an `INTEGER PRIMARY KEY` that is left out of an INSERT is
 numbered from the same counter.
@@ -118,7 +118,7 @@ stored in primary key order, so when the WHERE clause pins down the key, most
 of that reading is wasted.
 
 The planner looks at the terms joined by AND at the top of the clause, and
-picks one of four access paths:
+picks one of these access paths:
 
 - `id = 5`: a point lookup, one read of the tree;
 - `id IN (7, 3, 7)`: a point lookup for each key, in key order and once
@@ -126,6 +126,8 @@ picks one of four access paths:
 - `id >= 10 AND id < 20`, or `id BETWEEN 10 AND 19`: a range scan that
   starts at the first key that can match and stops at the first key past the
   upper bound;
+- the same three on a column with an index, which reads the index first and
+  then each row it points to, as the next section explains;
 - anything else: a scan of the whole table.
 
 It only uses comparisons of the key column itself with a constant, which here
@@ -163,6 +165,38 @@ purpose, so that `id <= n` stopped one row early, the test caught it at once.
 Sorting gets a small win from the same fact. Every access path delivers rows in
 key order, so `ORDER BY id` needs no sort at all, and with a LIMIT the scan
 can stop as soon as it has enough rows.
+
+## Secondary indexes
+
+`CREATE INDEX items_kind ON items (kind)` adds an entry to the same tree for
+every row: `i`, the index id, the row's kind, and the row's primary key. The
+value of the entry is empty, since everything it has to say is in the key.
+Entries with the same kind sit together in primary key order, so finding the
+rows of one kind is a short scan of the index followed by a lookup of each
+row.
+
+The kind is in the middle of the key now, not at the end, and that changes
+the encoding of text. A primary key could end with the text's own bytes, but
+here something follows, and the entry for `ab` must not look like the start
+of the entries for `abc`. So text gets a terminator, `00 01`, and every zero
+byte in it is escaped as `00 FF`. The terminator sorts below anything that
+can come after it, so `a` still sorts before `a` followed by a zero byte,
+which still sorts before `ab`. A test checks the order of a few hundred
+encoded values against the values themselves.
+
+Every INSERT, UPDATE and DELETE keeps the entries in step with the rows, in
+the same transaction, and like every statement it checks everything before
+it writes anything. A unique index rejects a value that another row has, but not
+NULL, which is never equal to anything. An UPDATE drops all the old entries
+of its rows before it adds a new one, so `UPDATE t SET n = 3 - n` can make
+two rows trade their unique values. The planner prefers one primary key or a
+list of them, then one value of an index, then a range of primary keys, then
+the other index paths, and EXPLAIN names the index it chose. Rows from an
+index come in the order of its values, so an ORDER BY always sorts them.
+
+A test runs a few hundred random inserts, updates and deletes against a
+table with two indexes, checks the entries against the rows, and runs every
+query twice, once through the index and once written so that it scans.
 
 ## Groups and aggregates
 
@@ -225,10 +259,11 @@ one sitting, and the access paths still have names you can see in EXPLAIN.
 
 ## What it does not do yet
 
-There are no secondary indexes, so a query on any column other than the
-primary key scans the table. There are no joins or subqueries, and results
-are built in memory. Each of those is a good next step, and some are open
-issues for anyone who wants to try.
+An index covers one column, so a condition on two columns uses at most one
+of them to find rows, and a query on a column without an index scans the
+table. There are no joins or subqueries, and results are built in memory.
+Each of those is a good next step, and some are open issues for anyone who
+wants to try.
 
 Next, though, was concurrency: this part serves one goroutine with one
 transaction at a time. [Part 5](05-concurrency.md) brings in snapshots, so
