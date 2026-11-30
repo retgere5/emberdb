@@ -83,10 +83,8 @@ func (p *parser) hint() (Token, string) {
 			return t, "ON CONFLICT is not supported yet"
 		case w == "autoincrement":
 			return t, "AUTOINCREMENT is not needed: an INTEGER PRIMARY KEY is numbered automatically"
-		case (w == "index" || w == "view" || w == "trigger") && (prev.is(TokKeyword, "CREATE") || prev.is(TokKeyword, "DROP")):
+		case (w == "view" || w == "trigger") && (prev.is(TokKeyword, "CREATE") || prev.is(TokKeyword, "DROP")):
 			return t, prev.Text + " " + strings.ToUpper(w) + " is not supported yet"
-		case w == "unique" && prev.is(TokKeyword, "CREATE"):
-			return t, "CREATE UNIQUE INDEX is not supported yet"
 		case prev.is(TokIdent, "constraint"):
 			return prev, "CONSTRAINT is not supported yet" // CONSTRAINT name ... after the columns
 		case notYet[w] != "":

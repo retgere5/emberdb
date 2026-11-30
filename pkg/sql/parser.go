@@ -182,8 +182,14 @@ func (p *parser) statement() (Stmt, error) {
 		case "SELECT":
 			return p.selectStmt()
 		case "CREATE":
+			if t := p.at(1); t.is(TokIdent, "index") || t.is(TokIdent, "unique") {
+				return p.createIndex()
+			}
 			return p.createTable()
 		case "DROP":
+			if p.at(1).is(TokIdent, "index") {
+				return p.dropIndex()
+			}
 			return p.dropTable()
 		case "INSERT":
 			return p.insert()
@@ -213,6 +219,65 @@ func (p *parser) statement() (Stmt, error) {
 		}
 	}
 	return nil, p.unexpected("a statement")
+}
+
+// createIndex parses CREATE [UNIQUE] INDEX [IF NOT EXISTS] name ON table
+// (column). INDEX, UNIQUE and ON are not keywords, so each can still be a
+// name.
+func (p *parser) createIndex() (Stmt, error) {
+	p.next() // CREATE
+	s := &CreateIndex{}
+	if p.peek().is(TokIdent, "unique") {
+		p.next()
+		s.Unique = true
+	}
+	if !p.peek().is(TokIdent, "index") {
+		return nil, p.unexpected("INDEX")
+	}
+	p.next()
+	if p.peek().is(TokIdent, "if") && p.at(1).is(TokKeyword, "NOT") && p.at(2).is(TokIdent, "exists") {
+		p.pos += 3
+		s.IfNotExists = true
+	}
+	var err error
+	if s.Name, err = p.name("an index name"); err != nil {
+		return nil, err
+	}
+	if !p.peek().is(TokIdent, "on") {
+		return nil, p.unexpected("ON")
+	}
+	p.next()
+	if s.Table, err = p.name("a table name"); err != nil {
+		return nil, err
+	}
+	if err := p.expectOp("("); err != nil {
+		return nil, err
+	}
+	if s.Column, err = p.name("a column name"); err != nil {
+		return nil, err
+	}
+	if p.isOp(",") {
+		return nil, p.errorAt(p.peek(), "an index on more than one column is not supported yet")
+	}
+	if err := p.expectOp(")"); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// dropIndex parses DROP INDEX [IF EXISTS] name.
+func (p *parser) dropIndex() (Stmt, error) {
+	p.pos += 2 // DROP INDEX
+	s := &DropIndex{}
+	if p.peek().is(TokIdent, "if") && p.at(1).is(TokIdent, "exists") {
+		p.pos += 2
+		s.IfExists = true
+	}
+	var err error
+	if s.Name, err = p.name("an index name"); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 func (p *parser) createTable() (Stmt, error) {

@@ -50,6 +50,18 @@ type ColumnDef struct {
 	NotNull    bool
 }
 
+// CreateIndex is CREATE INDEX, on one column.
+type CreateIndex struct {
+	Name, Table, Column string
+	Unique, IfNotExists bool
+}
+
+// DropIndex is DROP INDEX.
+type DropIndex struct {
+	Name     string
+	IfExists bool
+}
+
 // DropTable is DROP TABLE.
 type DropTable struct {
 	Name     string
@@ -247,6 +259,29 @@ func (s *CreateTable) String() string {
 		prefix += "IF NOT EXISTS "
 	}
 	return prefix + QuoteIdent(s.Name) + " (" + strings.Join(cols, ", ") + ")"
+}
+
+func (*CreateIndex) stmt() {}
+func (*DropIndex) stmt()   {}
+
+func (s *CreateIndex) String() string {
+	b := "CREATE "
+	if s.Unique {
+		b += "UNIQUE "
+	}
+	b += "INDEX "
+	if s.IfNotExists {
+		b += "IF NOT EXISTS "
+	}
+	return b + QuoteIdent(s.Name) + " ON " + QuoteIdent(s.Table) + " (" + QuoteIdent(s.Column) + ")"
+}
+
+func (s *DropIndex) String() string {
+	b := "DROP INDEX "
+	if s.IfExists {
+		b += "IF EXISTS "
+	}
+	return b + QuoteIdent(s.Name)
 }
 
 func (s *DropTable) String() string {

@@ -62,8 +62,8 @@ func (c *Conn) ExecScript(script string) error {
 // sees them.
 func (c *Conn) Tables() ([]string, error) { return tableNames(c.read) }
 
-// Schema returns the CREATE TABLE statement of a table, as the open
-// transaction sees it.
+// Schema returns the CREATE TABLE and CREATE INDEX statements of a table, as
+// the open transaction sees them.
 func (c *Conn) Schema(name string) (string, error) { return tableSchema(c.read, name) }
 
 // Close rolls back the open transaction, if there is one.

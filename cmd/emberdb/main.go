@@ -176,7 +176,7 @@ func command(d *emberdb.Conn, fields []string, out io.Writer) bool {
 		return true
 	case ".help":
 		fmt.Fprint(out, `.tables          list the tables
-.schema [TABLE]  show CREATE TABLE statements
+.schema [TABLE]  show CREATE TABLE and CREATE INDEX statements
 .help            show this help
 .quit            leave the shell
 Statements end with ';' and may span lines.

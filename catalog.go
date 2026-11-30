@@ -28,6 +28,7 @@ type table struct {
 	cols      []column
 	pk        int   // index of the primary key column, or -1 for a hidden rowid
 	nextRowID int64 // next automatic key, for a hidden rowid or an INTEGER primary key
+	indexes   []*index
 }
 
 // column returns the index of the named column.
@@ -55,7 +56,9 @@ var errBadSchema = errors.New("emberdb: damaged table schema")
 
 // encodeTable encodes a schema: the table id, the next automatic key, the
 // primary key column, and the columns with their names, types and NOT NULL
-// flags.
+// flags. A table with indexes has them at the end, each with its name, id,
+// column and UNIQUE flag; one without has nothing there, as before indexes
+// existed.
 func encodeTable(t *table) []byte {
 	b := binary.BigEndian.AppendUint32(nil, t.id)
 	b = binary.AppendVarint(b, t.nextRowID)
@@ -70,7 +73,53 @@ func encodeTable(t *table) []byte {
 		}
 		b = append(b, byte(c.typ), notNull)
 	}
+	if len(t.indexes) > 0 {
+		b = binary.AppendUvarint(b, uint64(len(t.indexes)))
+		for _, ix := range t.indexes {
+			b = binary.AppendUvarint(b, uint64(len(ix.name)))
+			b = append(b, ix.name...)
+			b = binary.BigEndian.AppendUint32(b, ix.id)
+			b = binary.AppendUvarint(b, uint64(ix.col))
+			unique := byte(0)
+			if ix.unique {
+				unique = 1
+			}
+			b = append(b, unique)
+		}
+	}
 	return b
+}
+
+// decodeIndexes reads the index definitions at the end of a schema and
+// returns what is left after them.
+func decodeIndexes(b []byte, ncols int) ([]*index, []byte, error) {
+	n, k := binary.Uvarint(b)
+	if k <= 0 || n == 0 || n > uint64(len(b)) {
+		return nil, nil, errBadSchema
+	}
+	b = b[k:]
+	var list []*index
+	for i := uint64(0); i < n; i++ {
+		l, k := binary.Uvarint(b)
+		if k <= 0 || l > uint64(len(b)-k) {
+			return nil, nil, errBadSchema
+		}
+		ix := &index{name: string(b[k : k+int(l)])}
+		b = b[k+int(l):]
+		if len(b) < 4 {
+			return nil, nil, errBadSchema
+		}
+		ix.id = binary.BigEndian.Uint32(b)
+		b = b[4:]
+		col, k := binary.Uvarint(b)
+		if k <= 0 || col >= uint64(ncols) || len(b) < k+1 {
+			return nil, nil, errBadSchema
+		}
+		ix.col, ix.unique = int(col), b[k] == 1
+		b = b[k+1:]
+		list = append(list, ix)
+	}
+	return list, b, nil
 }
 
 // decodeTable reverses encodeTable. Damaged input gives an error.
@@ -107,6 +156,12 @@ func decodeTable(name string, b []byte) (*table, error) {
 		}
 		b = b[l+2:]
 		t.cols = append(t.cols, c)
+	}
+	if len(b) > 0 {
+		var err error
+		if t.indexes, b, err = decodeIndexes(b, len(t.cols)); err != nil {
+			return nil, err
+		}
 	}
 	if len(b) != 0 || pk < -1 || pk >= int64(len(t.cols)) {
 		return nil, errBadSchema
@@ -170,6 +225,11 @@ func newTableID(tx *db.Tx) (uint32, error) {
 	for _, t := range tables {
 		if t.id > max {
 			max = t.id
+		}
+		for _, ix := range t.indexes {
+			if ix.id > max {
+				max = ix.id
+			}
 		}
 	}
 	return max + 1, nil
