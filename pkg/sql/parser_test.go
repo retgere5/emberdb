@@ -144,7 +144,6 @@ func TestParseStatementErrors(t *testing.T) {
 		{"CREATE TABLE t (a FLOAT)", "line 1, column 19: expected INTEGER or TEXT, found float"},
 		{"CREATE TABLE t (a INT NOT NULL NOT NULL)", "line 1, column 32: duplicate NOT NULL"},
 		{"CREATE TABLE t (a INT PRIMARY KEY PRIMARY KEY)", "line 1, column 35: duplicate PRIMARY KEY"},
-		{"CREATE INDEX i ON t (a)", "line 1, column 8: CREATE INDEX is not supported yet"},
 		{"INSERT INTO t () VALUES (1)", "line 1, column 16: expected a column name, found )"},
 		{"INSERT INTO t VALUES ()", "line 1, column 23: expected an expression, found )"},
 		{"INSERT INTO t (a) VALUES (1", "line 1, column 28: expected ), found end of input"},
@@ -180,9 +179,7 @@ func TestParseUnsupported(t *testing.T) {
 		{"SELECT u.name FROM u", "line 1, column 8: qualified names such as u.name are not supported yet"},
 		{"SELECT 1.5", "line 1, column 8: decimal numbers are not supported, only integers"},
 		{"SELECT .5", "line 1, column 8: decimal numbers are not supported, only integers"},
-		{"CREATE UNIQUE INDEX i ON t (a)", "line 1, column 8: CREATE UNIQUE INDEX is not supported yet"},
 		{"CREATE VIEW v AS SELECT 1", "line 1, column 8: CREATE VIEW is not supported yet"},
-		{"DROP INDEX i", "line 1, column 6: DROP INDEX is not supported yet"},
 		{"ALTER TABLE t ADD COLUMN b TEXT", "line 1, column 1: ALTER TABLE is not supported yet"},
 		{"WITH x AS (SELECT 1) SELECT * FROM x", "line 1, column 1: WITH is not supported yet"},
 		{"TRUNCATE TABLE t", "line 1, column 1: TRUNCATE is not supported; use DELETE FROM to empty a table"},
@@ -351,6 +348,33 @@ func TestParseFunctionsAndGroups(t *testing.T) {
 		{"SELECT count(a", "line 1, column 15: expected ), found end of input"},
 		{"SELECT a FROM t GROUP BY", "line 1, column 25: expected an expression, found end of input"},
 		{"SELECT a FROM t HAVING", "line 1, column 23: expected an expression, found end of input"},
+	} {
+		if got := parseError(c.in); got != c.want {
+			t.Errorf("%s\n got  %s\n want %s", c.in, got, c.want)
+		}
+	}
+}
+
+func TestParseIndexes(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"CREATE INDEX i ON t (a)", "CREATE INDEX i ON t (a)"},
+		{"create unique index if not exists i on t (a)", "CREATE UNIQUE INDEX IF NOT EXISTS i ON t (a)"},
+		{"DROP INDEX i", "DROP INDEX i"},
+		{"DROP INDEX IF EXISTS i", "DROP INDEX IF EXISTS i"},
+		{"CREATE INDEX index ON on (unique)", "CREATE INDEX index ON on (unique)"},
+		{"CREATE INDEX if ON t (a)", "CREATE INDEX if ON t (a)"},
+	} {
+		if got := mustParse(t, c.in); got != c.want {
+			t.Errorf("%s\n got  %s\n want %s", c.in, got, c.want)
+		}
+	}
+	for _, c := range []struct{ in, want string }{
+		{"CREATE INDEX i ON t (a, b)", "line 1, column 23: an index on more than one column is not supported yet"},
+		{"CREATE INDEX i t (a)", "line 1, column 16: expected ON, found t"},
+		{"CREATE UNIQUE i ON t (a)", "line 1, column 15: expected INDEX, found i"},
+		{"DROP INDEX", "line 1, column 11: expected an index name, found end of input"},
+		{"CREATE INDEX i ON t ()", "line 1, column 22: expected a column name, found )"},
+		{"CREATE INDEX i ON t (a", "line 1, column 23: expected ), found end of input"},
 	} {
 		if got := parseError(c.in); got != c.want {
 			t.Errorf("%s\n got  %s\n want %s", c.in, got, c.want)

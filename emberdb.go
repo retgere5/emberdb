@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/retgere5/emberdb/pkg/db"
 	"github.com/retgere5/emberdb/pkg/sql"
@@ -110,7 +111,9 @@ func (d *DB) ExecScript(script string) error {
 // Tables returns the names of the tables, sorted.
 func (d *DB) Tables() ([]string, error) { return tableNames(d.kv.View) }
 
-// Schema returns the CREATE TABLE statement of a table.
+// Schema returns the CREATE TABLE statement of a table, followed by a CREATE
+// INDEX statement for each of its indexes, separated by semicolons and
+// newlines.
 func (d *DB) Schema(name string) (string, error) { return tableSchema(d.kv.View, name) }
 
 func tableNames(read func(func(tx *db.Tx) error) error) ([]string, error) {
@@ -129,10 +132,15 @@ func tableSchema(read func(func(tx *db.Tx) error) error, name string) (string, e
 	var s string
 	err := read(func(tx *db.Tx) error {
 		t, err := getTable(tx, name)
-		if err == nil {
-			s = t.createSQL()
+		if err != nil {
+			return err
 		}
-		return err
+		parts := []string{t.createSQL()}
+		for _, ix := range t.indexes {
+			parts = append(parts, ix.createSQL(t))
+		}
+		s = strings.Join(parts, ";\n")
+		return nil
 	})
 	return s, err
 }
@@ -175,7 +183,7 @@ func (d *DB) run(st sql.Stmt, params []interface{}) (*Result, error) {
 // writes reports whether a statement changes the database.
 func writes(st sql.Stmt) bool {
 	switch st.(type) {
-	case *sql.Insert, *sql.Update, *sql.Delete, *sql.CreateTable, *sql.DropTable:
+	case *sql.Insert, *sql.Update, *sql.Delete, *sql.CreateTable, *sql.DropTable, *sql.CreateIndex, *sql.DropIndex:
 		return true
 	}
 	return false

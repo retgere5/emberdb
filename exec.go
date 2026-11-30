@@ -40,6 +40,10 @@ func (x *executor) exec(st sql.Stmt) (*Result, error) {
 		return x.delete(s)
 	case *sql.Explain:
 		return x.explain(s)
+	case *sql.CreateIndex:
+		return x.createIndex(s)
+	case *sql.DropIndex:
+		return x.dropIndex(s)
 	}
 	return nil, fmt.Errorf("emberdb: cannot run %T", st)
 }
@@ -141,6 +145,11 @@ func (x *executor) dropTable(s *sql.DropTable) (*Result, error) {
 		}
 		return nil, fmt.Errorf("no such table: %s", s.Name)
 	}
+	for _, ix := range t.indexes {
+		if err := x.deleteEntries(ix); err != nil {
+			return nil, err
+		}
+	}
 	var keys [][]byte
 	if err := x.scan(t, tablePrefix(t.id), func(key []byte, _ []interface{}) (bool, error) {
 		keys = append(keys, key)
@@ -166,6 +175,7 @@ func (x *executor) insert(s *sql.Insert) (*Result, error) {
 		return nil, err
 	}
 	var keys, rows [][]byte
+	var vals [][]interface{}
 	seen := map[string]bool{}
 	next := t.nextRowID
 	for _, exprs := range s.Rows {
@@ -220,10 +230,28 @@ func (x *executor) insert(s *sql.Insert) (*Result, error) {
 			return nil, err
 		}
 		seen[string(key)] = true
-		keys, rows = append(keys, key), append(rows, enc)
+		keys, rows, vals = append(keys, key), append(rows, enc), append(vals, row)
+	}
+	if err := x.checkUnique(t, vals, nil); err != nil {
+		return nil, err
+	}
+	var entries [][]byte
+	for i, row := range vals {
+		for _, ix := range t.indexes {
+			e, err := x.entryKey(ix, row[ix.col], keys[i])
+			if err != nil {
+				return nil, err
+			}
+			entries = append(entries, e)
+		}
 	}
 	for i := range keys {
 		if err := x.tx.Put(keys[i], rows[i]); err != nil {
+			return nil, err
+		}
+	}
+	for _, e := range entries {
+		if err := x.tx.Put(e, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -359,6 +387,9 @@ func (x *executor) rows(t *table, where sql.Expr, fn func(key []byte, row []inte
 	}
 	a := chooseAccess(t, where)
 	constant := &env{params: x.params}
+	if a.ix != nil {
+		return x.indexRows(t, a, constant, keep)
+	}
 	switch a.kind {
 	case accessPoint:
 		v, err := eval(a.eq, constant)
@@ -396,16 +427,7 @@ func (x *executor) rows(t *table, where sql.Expr, fn func(key []byte, row []inte
 		}
 		// Look each key up once, in key order, so that the rows come out in
 		// primary key order as from every other access path.
-		sort.Slice(keys, func(i, j int) bool {
-			c, _ := compareValues(keys[i], keys[j])
-			return c < 0
-		})
-		for i, v := range keys {
-			if i > 0 {
-				if c, _ := compareValues(keys[i-1], v); c == 0 {
-					continue
-				}
-			}
+		for _, v := range sortDistinct(keys) {
 			key, row, err := x.lookup(t, v)
 			if err != nil {
 				return err
@@ -460,6 +482,86 @@ func (x *executor) rows(t *table, where sql.Expr, fn func(key []byte, row []inte
 		})
 	}
 	return x.scan(t, tablePrefix(t.id), keep)
+}
+
+// indexRows reads the rows that an access path through an index selects,
+// in the order of the index. A constant of the wrong type for the column
+// falls back to a scan, so that evaluating the WHERE clause reports the
+// error, and a NULL constant selects nothing.
+func (x *executor) indexRows(t *table, a access, constant *env, keep func(key []byte, row []interface{}) (bool, error)) error {
+	ix := a.ix
+	var vals []interface{}
+	for _, e := range append([]sql.Expr{a.eq, a.lo, a.hi}, a.list...) {
+		if e == nil {
+			vals = append(vals, nil)
+			continue
+		}
+		v, err := eval(e, constant)
+		if err != nil {
+			return err
+		}
+		ok, none := colValue(t, ix.col, v)
+		if none && a.kind != accessPoints {
+			return nil
+		}
+		if !ok && !none {
+			return x.scan(t, tablePrefix(t.id), keep)
+		}
+		vals = append(vals, v)
+	}
+	var keys [][]byte
+	var err error
+	switch a.kind {
+	case accessPoint:
+		keys, err = x.indexKeys(t, ix, vals[0], vals[0], true, true)
+	case accessRange:
+		keys, err = x.indexKeys(t, ix, vals[1], vals[2], a.loIncl, a.hiIncl)
+	case accessPoints:
+		var list []interface{}
+		for _, v := range vals[3:] {
+			if v != nil {
+				list = append(list, v)
+			}
+		}
+		for _, v := range sortDistinct(list) {
+			var more [][]byte
+			if more, err = x.indexKeys(t, ix, v, v, true, true); err != nil {
+				break
+			}
+			keys = append(keys, more...)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		row, err := x.rowAt(t, key)
+		if err != nil {
+			return err
+		}
+		if more, err := keep(key, row); err != nil || !more {
+			return err
+		}
+	}
+	return nil
+}
+
+// sortDistinct sorts constants of one type and drops the repeats.
+func sortDistinct(vals []interface{}) []interface{} {
+	sort.Slice(vals, func(i, j int) bool {
+		c, _ := compareValues(vals[i], vals[j])
+		return c < 0
+	})
+	var out []interface{}
+	for _, v := range vals {
+		if len(out) > 0 {
+			if c, _ := compareValues(out[len(out)-1], v); c == 0 {
+				continue
+			}
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // lookup reads the row of t whose primary key is v. The row is nil when
@@ -772,6 +874,7 @@ func (x *executor) update(s *sql.Update) (*Result, error) {
 	type change struct {
 		oldKey, newKey, row []byte
 		pk                  interface{}
+		oldRow, newRow      []interface{}
 	}
 	var changes []change
 	if err := x.rows(t, s.Where, func(key []byte, row []interface{}) (bool, error) {
@@ -787,7 +890,7 @@ func (x *executor) update(s *sql.Update) (*Result, error) {
 		if err := checkRow(t, newRow); err != nil {
 			return false, err
 		}
-		c := change{oldKey: key, newKey: key}
+		c := change{oldKey: key, newKey: key, oldRow: row, newRow: newRow}
 		if t.pk >= 0 {
 			c.pk = newRow[t.pk]
 			c.newKey = rowKey(t.id, c.pk)
@@ -825,6 +928,30 @@ func (x *executor) update(s *sql.Update) (*Result, error) {
 		}
 	}
 
+	// The same goes for the values of unique indexes. Then work out which
+	// index entries change: all the old ones go before any new one comes,
+	// so rows can trade values.
+	newRows := make([][]interface{}, len(changes))
+	for i, c := range changes {
+		newRows[i] = c.newRow
+	}
+	if err := x.checkUnique(t, newRows, updated); err != nil {
+		return nil, err
+	}
+	var oldEntries, newEntries [][]byte
+	for _, c := range changes {
+		for _, ix := range t.indexes {
+			old := indexKey(ix, c.oldRow[ix.col], c.oldKey)
+			e, err := x.entryKey(ix, c.newRow[ix.col], c.newKey)
+			if err != nil {
+				return nil, err
+			}
+			if !bytes.Equal(old, e) {
+				oldEntries, newEntries = append(oldEntries, old), append(newEntries, e)
+			}
+		}
+	}
+
 	next := t.nextRowID
 	for _, c := range changes {
 		if !bytes.Equal(c.oldKey, c.newKey) {
@@ -838,6 +965,16 @@ func (x *executor) update(s *sql.Update) (*Result, error) {
 	}
 	for _, c := range changes {
 		if err := x.tx.Put(c.newKey, c.row); err != nil {
+			return nil, err
+		}
+	}
+	for _, e := range oldEntries {
+		if _, err := x.tx.Delete(e); err != nil {
+			return nil, err
+		}
+	}
+	for _, e := range newEntries {
+		if err := x.tx.Put(e, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -856,15 +993,21 @@ func (x *executor) delete(s *sql.Delete) (*Result, error) {
 		return nil, err
 	}
 	var keys [][]byte
-	if err := x.rows(t, s.Where, func(key []byte, _ []interface{}) (bool, error) {
-		keys = append(keys, key)
+	var rows [][]interface{}
+	if err := x.rows(t, s.Where, func(key []byte, row []interface{}) (bool, error) {
+		keys, rows = append(keys, key), append(rows, row)
 		return true, nil
 	}); err != nil {
 		return nil, err
 	}
-	for _, k := range keys {
+	for i, k := range keys {
 		if _, err := x.tx.Delete(k); err != nil {
 			return nil, err
+		}
+		for _, ix := range t.indexes {
+			if _, err := x.tx.Delete(indexKey(ix, rows[i][ix.col], k)); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return &Result{RowsAffected: len(keys)}, nil

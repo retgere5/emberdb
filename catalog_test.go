@@ -44,6 +44,23 @@ func TestTableRoundTrip(t *testing.T) {
 			t.Fatalf("a schema cut to %d of %d bytes decoded without error", n, len(good))
 		}
 	}
+
+	// Indexes come after the columns. A schema cut right before them reads
+	// as the table without indexes, which is what a file from before indexes
+	// holds; a cut anywhere else is an error.
+	indexed := usersTable()
+	indexed.indexes = []*index{{name: "users_name", id: 9, col: 1}, {name: "u", id: 12, col: 0, unique: true}}
+	full := encodeTable(indexed)
+	got, err := decodeTable("users", full)
+	if err != nil || !reflect.DeepEqual(got, indexed) {
+		t.Fatalf("with indexes: got %+v, %v", got, err)
+	}
+	for n := 0; n < len(full); n++ {
+		got, err := decodeTable("users", full[:n])
+		if err == nil && (n != len(good) || !reflect.DeepEqual(got, usersTable())) {
+			t.Fatalf("a schema with indexes cut to %d of %d bytes decoded as %+v", n, len(full), got)
+		}
+	}
 }
 
 func TestCreateSQL(t *testing.T) {

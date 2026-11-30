@@ -27,24 +27,68 @@ const (
 
 type access struct {
 	kind           int
+	ix             *index     // the index the path goes through; nil for the primary key
 	eq, lo, hi     sql.Expr   // constants; lo and hi may be nil for an open end
 	list           []sql.Expr // constants
 	loIncl, hiIncl bool
 }
 
 // chooseAccess picks the access path for a WHERE clause. It looks at the
-// terms joined by AND at the top of the clause, and uses those that compare
-// the primary key column itself with constants: expressions without column
-// references, such as 5, ? or ? + 1. One key is best, then a list of keys
-// from IN, then a range from comparisons and BETWEEN.
+// terms joined by AND at the top of the clause that compare the primary key
+// or an indexed column with constants. From the best to the worst: one
+// primary key, a list of primary keys, one value of an index (a unique one
+// first), a range of primary keys, a list of values of an index, a range of
+// an index, and a scan of the whole table.
 func chooseAccess(t *table, where sql.Expr) access {
-	a := access{kind: accessScan}
-	if t.pk < 0 {
-		return a
+	terms := conjuncts(where)
+	pk := access{kind: accessScan}
+	if t.pk >= 0 {
+		pk = columnAccess(t.cols[t.pk].name, terms)
+		if pk.kind == accessPoint || pk.kind == accessPoints {
+			return pk
+		}
 	}
-	key := t.cols[t.pk].name
+	var point, points, rng access
+	for _, ix := range t.indexes {
+		a := columnAccess(t.cols[ix.col].name, terms)
+		a.ix = ix
+		switch a.kind {
+		case accessPoint:
+			if point.ix == nil || ix.unique && !point.ix.unique {
+				point = a
+			}
+		case accessPoints:
+			if points.ix == nil {
+				points = a
+			}
+		case accessRange:
+			if rng.ix == nil {
+				rng = a
+			}
+		}
+	}
+	switch {
+	case point.ix != nil:
+		return point
+	case pk.kind == accessRange:
+		return pk
+	case points.ix != nil:
+		return points
+	case rng.ix != nil:
+		return rng
+	}
+	return access{kind: accessScan}
+}
+
+// columnAccess finds the best way to reach the rows through the named
+// column, given the terms of a WHERE clause: one value, a list of values
+// from IN, or a range from comparisons and BETWEEN. Only comparisons with
+// constants count: expressions without column references, such as 5, ? or
+// ? + 1.
+func columnAccess(key string, terms []sql.Expr) access {
+	a := access{kind: accessScan}
 	var list []sql.Expr
-	for _, term := range conjuncts(where) {
+	for _, term := range terms {
 		switch e := term.(type) {
 		case *sql.In:
 			if list == nil && !e.Not && isColumn(e.X, key) && constants(e.List...) {
@@ -137,17 +181,22 @@ func isColumn(e sql.Expr, name string) bool {
 
 // describe writes the access path the way EXPLAIN shows it.
 func (a access) describe(t *table) string {
+	via, key := "PRIMARY KEY", ""
+	if a.ix != nil {
+		via, key = "INDEX "+sql.QuoteIdent(a.ix.name), sql.QuoteIdent(t.cols[a.ix.col].name)
+	} else if a.kind != accessScan {
+		key = sql.QuoteIdent(t.cols[t.pk].name)
+	}
 	switch a.kind {
 	case accessPoint:
-		return "SEARCH " + t.name + " USING PRIMARY KEY (" + sql.QuoteIdent(t.cols[t.pk].name) + " = " + a.eq.String() + ")"
+		return "SEARCH " + t.name + " USING " + via + " (" + key + " = " + a.eq.String() + ")"
 	case accessPoints:
 		items := make([]string, len(a.list))
 		for i, e := range a.list {
 			items[i] = e.String()
 		}
-		return "SEARCH " + t.name + " USING PRIMARY KEY (" + sql.QuoteIdent(t.cols[t.pk].name) + " IN (" + strings.Join(items, ", ") + "))"
+		return "SEARCH " + t.name + " USING " + via + " (" + key + " IN (" + strings.Join(items, ", ") + "))"
 	case accessRange:
-		key := sql.QuoteIdent(t.cols[t.pk].name)
 		var parts []string
 		if a.lo != nil {
 			op := " > "
@@ -163,7 +212,7 @@ func (a access) describe(t *table) string {
 			}
 			parts = append(parts, key+op+a.hi.String())
 		}
-		return "SEARCH " + t.name + " USING PRIMARY KEY (" + strings.Join(parts, " AND ") + ")"
+		return "SEARCH " + t.name + " USING " + via + " (" + strings.Join(parts, " AND ") + ")"
 	}
 	return "SCAN " + t.name
 }
@@ -178,6 +227,9 @@ func needsSort(s *sql.Select, t *table) bool {
 	if t == nil || t.pk < 0 || len(s.OrderBy) != 1 || s.OrderBy[0].Desc {
 		return true
 	}
+	if chooseAccess(t, s.Where).ix != nil {
+		return true // an index yields rows in the order of its values
+	}
 	c, ok := s.OrderBy[0].Expr.(*sql.ColumnRef)
 	if !ok || c.Name != t.cols[t.pk].name {
 		return true
@@ -191,10 +243,13 @@ func needsSort(s *sql.Select, t *table) bool {
 // keyValue checks that a constant can be a key of t. NULL matches no row;
 // a value of the wrong type leaves the plan to a scan, so that evaluating
 // the WHERE clause reports the error.
-func keyValue(t *table, v interface{}) (ok, none bool) {
+func keyValue(t *table, v interface{}) (ok, none bool) { return colValue(t, t.pk, v) }
+
+// colValue checks a constant against column col in the same way.
+func colValue(t *table, col int, v interface{}) (ok, none bool) {
 	if v == nil {
 		return false, true
 	}
 	_, isInt := v.(int64)
-	return isInt == (t.cols[t.pk].typ == sql.TypeInteger), false
+	return isInt == (t.cols[col].typ == sql.TypeInteger), false
 }

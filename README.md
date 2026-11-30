@@ -77,6 +77,7 @@ Each layer comes with an article that walks through its code:
   `UPDATE`, `DELETE`, `EXPLAIN`
 - `count`, `sum`, `min` and `max`, with `GROUP BY` and `HAVING`, and the
   functions `length`, `lower`, `upper`, `abs` and `coalesce`
+- `CREATE [UNIQUE] INDEX` and `DROP INDEX`, on one column
 - `BEGIN`, `COMMIT` and `ROLLBACK` on a `Conn`; outside a transaction every
   statement commits on its own
 - Snapshot reads: a read sees the database as the last commit before it began
@@ -89,8 +90,8 @@ Each layer comes with an article that walks through its code:
 - `IN (...)` and `BETWEEN ... AND ...`, and their `NOT` forms, with SQL's NULL
   rules
 - `?` placeholders for values, so user input never has to be pasted into SQL
-- Lookups and range scans on the primary key, including `IN` and `BETWEEN`;
-  other conditions scan the table
+- Lookups and range scans on the primary key and on indexed columns,
+  including `IN` and `BETWEEN`; other conditions scan the table
 - Crash safety: a write-ahead log of full page images, recovery on open,
   checkpoints, and a free list that reuses the pages deletes give back
 - An interactive shell with `.tables` and `.schema`
@@ -159,7 +160,7 @@ directly:
 ## Deliberately out of scope (for now)
 
 - No server; this is embedded, like SQLite
-- No secondary indexes, joins or subqueries yet
+- No joins or subqueries yet, and an index covers one column
 - No concurrent writers: write transactions take turns
 - The file never shrinks: freed pages are reused, not returned
 - A row can take up to a third of a page (about 1.3 KB by default)
