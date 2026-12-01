@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/retgere5/emberdb/pkg/pager"
 )
@@ -789,4 +790,152 @@ func TestScanFrom(t *testing.T) {
 		}
 	}
 	check(live)
+}
+
+// guardStore stops a walk that does not end: after maxReads reads it records
+// the fact and fails every read, so a missing visited check shows up as a test
+// failure instead of an endless loop or a stack overflow.
+type guardStore struct {
+	*memStore
+	maxReads int
+	reads    int
+	exceeded bool
+}
+
+func (g *guardStore) ReadPage(id pager.PageID) (pager.Page, error) {
+	g.reads++
+	if g.reads > g.maxReads {
+		g.exceeded = true
+		return nil, errors.New("read budget exceeded")
+	}
+	return g.memStore.ReadPage(id)
+}
+
+// brokenTree builds a tree by hand from the given nodes. Page ids are assigned
+// in order starting at 1, and the first node is the root.
+func brokenTree(t *testing.T, nodes ...*node) (*Tree, *guardStore) {
+	t.Helper()
+	g := &guardStore{memStore: newMemStore(64), maxReads: 1000}
+	tr := New(g, 1)
+	for _, n := range nodes {
+		id, err := g.AllocatePage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tr.storeNode(id, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tr, g
+}
+
+// expectWalkError runs walk and requires that it returns an error without
+// reading more pages than the guard allows and without hanging.
+func expectWalkError(t *testing.T, name string, g *guardStore, walk func() error) {
+	t.Helper()
+	g.reads, g.exceeded = 0, false
+	done := make(chan error, 1)
+	go func() { done <- walk() }()
+	select {
+	case err := <-done:
+		if g.exceeded {
+			t.Errorf("%s kept following pages without noticing a revisit (%d reads)", name, g.reads)
+		} else if err == nil {
+			t.Errorf("%s returned no error for a tree that revisits a page", name)
+		}
+	case <-time.After(5 * time.Second):
+		t.Errorf("%s did not return within 5s", name)
+	}
+}
+
+func TestCheckAndPagesRejectRevisitedPages(t *testing.T) {
+	leaf := func(keys ...string) *node {
+		n := &node{isLeaf: true}
+		for _, k := range keys {
+			n.keys = append(n.keys, []byte(k))
+			n.values = append(n.values, []byte("v"))
+		}
+		return n
+	}
+	internal := func(keys []string, children ...pager.PageID) *node {
+		n := &node{children: children}
+		for _, k := range keys {
+			n.keys = append(n.keys, []byte(k))
+		}
+		return n
+	}
+
+	cases := []struct {
+		name  string
+		nodes []*node
+	}{
+		{"page points at itself", []*node{
+			internal(nil, 1),
+		}},
+		{"two pages point at each other", []*node{
+			internal(nil, 2),
+			internal(nil, 1),
+		}},
+		{"cycle below a valid root", []*node{
+			internal([]string{"m"}, 2, 3),
+			internal(nil, 4),
+			leaf("m", "n"),
+			internal(nil, 2),
+		}},
+		{"two children share one leaf", []*node{
+			internal([]string{"m"}, 2, 2),
+			leaf(),
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tr, g := brokenTree(t, tc.nodes...)
+			expectWalkError(t, "Check", g, tr.Check)
+			expectWalkError(t, "Pages", g, func() error {
+				return tr.Pages(func(pager.PageID) error { return nil })
+			})
+		})
+	}
+}
+
+// The leaf chain is a second set of pointers a damaged file can bend into a
+// cycle. Empty leaves are the dangerous case: a walk over them never calls
+// back with a key, so the key order check cannot stop it.
+func TestCheckRejectsLeafChainCycle(t *testing.T) {
+	leaf := func(next pager.PageID, keys ...string) *node {
+		n := &node{isLeaf: true, nextLeaf: next}
+		for _, k := range keys {
+			n.keys = append(n.keys, []byte(k))
+			n.values = append(n.values, []byte("v"))
+		}
+		return n
+	}
+	root := func(children ...pager.PageID) *node {
+		return &node{keys: [][]byte{[]byte("m")}, children: children}
+	}
+
+	cases := []struct {
+		name  string
+		nodes []*node
+	}{
+		{"empty root leaf links to itself", []*node{
+			leaf(1),
+		}},
+		{"two empty leaves link to each other", []*node{
+			root(2, 3),
+			leaf(3),
+			leaf(2),
+		}},
+		{"last leaf links back to the first", []*node{
+			root(2, 3),
+			leaf(3, "a"),
+			leaf(2, "n"),
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tr, g := brokenTree(t, tc.nodes...)
+			expectWalkError(t, "Check", g, tr.Check)
+		})
+	}
 }
