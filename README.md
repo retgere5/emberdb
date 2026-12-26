@@ -85,8 +85,10 @@ Each layer comes with an article that walks through its code:
   rows at once), `SELECT` with `WHERE`, `ORDER BY`, `LIMIT` and `OFFSET`,
   `UPDATE`, `DELETE`, `EXPLAIN`
 - `count`, `sum`, `min` and `max`, with `GROUP BY` and `HAVING`, and the
-  functions `length`, `lower`, `upper`, `instr`, `replace`, `substr`, `abs` and
-  `coalesce`.
+  functions `length`, `lower`, `upper`, `trim`, `ltrim`, `rtrim`, `instr`,
+  `replace`, `substr`, `abs` and `coalesce`.
+  `trim(text)` removes spaces from both ends; `ltrim(text)` and `rtrim(text)`
+  remove them from the left or right only. Other whitespace is kept.
   `instr(text, part)` gives the first matching character position (starting
   at 1), or 0 if there is no match.
   `replace(text, old, new)` replaces every non-overlapping match of `old`

@@ -28,6 +28,9 @@ var functions = map[string]function{
 	"length":   {minArgs: 1, maxArgs: 1},
 	"lower":    {minArgs: 1, maxArgs: 1},
 	"upper":    {minArgs: 1, maxArgs: 1},
+	"trim":     {minArgs: 1, maxArgs: 1},
+	"ltrim":    {minArgs: 1, maxArgs: 1},
+	"rtrim":    {minArgs: 1, maxArgs: 1},
 	"instr":    {minArgs: 2, maxArgs: 2},
 	"replace":  {minArgs: 3, maxArgs: 3},
 	"substr":   {minArgs: 2, maxArgs: 3},
@@ -186,7 +189,7 @@ func evalScalar(c *sql.FuncCall, en *env) (interface{}, error) {
 			return nil, fmt.Errorf("replace makes the text too long (more than %d bytes added)", maxGrowth)
 		}
 		return strings.ReplaceAll(s, from, to), nil
-	case "length", "lower", "upper":
+	case "length", "lower", "upper", "trim", "ltrim", "rtrim":
 		s, ok := x.(string)
 		if !ok {
 			return nil, fmt.Errorf("cannot apply %s to %s", c.Name, typeName(x))
@@ -196,6 +199,12 @@ func evalScalar(c *sql.FuncCall, en *env) (interface{}, error) {
 			return int64(utf8.RuneCountInString(s)), nil
 		case "lower":
 			return strings.ToLower(s), nil
+		case "trim":
+			return strings.Trim(s, " "), nil
+		case "ltrim":
+			return strings.TrimLeft(s, " "), nil
+		case "rtrim":
+			return strings.TrimRight(s, " "), nil
 		}
 		return strings.ToUpper(s), nil
 	case "abs":

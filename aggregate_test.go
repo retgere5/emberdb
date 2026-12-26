@@ -133,6 +133,25 @@ func TestInstr(t *testing.T) {
 	})
 }
 
+func TestTrim(t *testing.T) {
+	d, _ := openSQL(t)
+	checkQueries(t, d, []struct{ q, want string }{
+		{"SELECT trim('  a b  '), ltrim('  a b  '), rtrim('  a b  ')", "a b|a b  |  a b"},
+		{"SELECT trim('   '), ltrim(''), rtrim('   ')", "||"},
+		// Only an ASCII space is removed, not tabs, newlines or non-breaking spaces.
+		{"SELECT trim(' \tx\n '), ltrim('\u00a0x'), rtrim('x\u00a0')", "\tx\n|\u00a0x|x\u00a0"},
+		{"SELECT trim(NULL), ltrim(NULL), rtrim(NULL)", "NULL|NULL|NULL"},
+	})
+	checkErrors(t, d, []struct{ q, want string }{
+		{"SELECT trim(1)", "cannot apply trim to INTEGER"},
+		{"SELECT ltrim(1)", "cannot apply ltrim to INTEGER"},
+		{"SELECT rtrim(1)", "cannot apply rtrim to INTEGER"},
+		{"SELECT trim('x', 'x')", "trim takes one argument"},
+		{"SELECT ltrim('x', 'x')", "ltrim takes one argument"},
+		{"SELECT rtrim('x', 'x')", "rtrim takes one argument"},
+	})
+}
+
 func TestSubstr(t *testing.T) {
 	d, _ := openSQL(t)
 	checkQueries(t, d, []struct{ q, want string }{
