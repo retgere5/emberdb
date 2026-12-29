@@ -471,6 +471,13 @@ func TestOrderBy(t *testing.T) {
 	}
 }
 
+func TestLikeEscapeParameters(t *testing.T) {
+	d, _ := openSQL(t)
+	if got := query(t, d, "SELECT ? LIKE ? ESCAPE ?", "100%", "100!%", "!"); got != "1" {
+		t.Fatalf("got %q, want 1", got)
+	}
+}
+
 func TestParameterCountMessage(t *testing.T) {
 	d, _ := openSQL(t)
 	if got := execErr(d, "SELECT ?"); got != "statement needs 1 parameter, got 0" {

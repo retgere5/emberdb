@@ -104,7 +104,7 @@ Each layer comes with an article that walks through its code:
 - `INTEGER` and `TEXT` columns, `PRIMARY KEY` and `NOT NULL`, NULL handled the
   SQL way, and an `INTEGER PRIMARY KEY` that numbers itself when left out
 - `||` joins TEXT values, and `LIKE` and `NOT LIKE` match them against a
-  pattern, case-sensitively
+  case-sensitive pattern with an optional `ESCAPE` character
 - `IN (...)` and `BETWEEN ... AND ...`, and their `NOT` forms, with SQL's NULL
   rules
 - `?` placeholders for values, so user input never has to be pasted into SQL

@@ -160,6 +160,13 @@ type Binary struct {
 	L, R Expr
 }
 
+// LikeEscape is x [NOT] LIKE pattern ESCAPE escape. Without ESCAPE, LIKE
+// and NOT LIKE are ordinary binary operators.
+type LikeEscape struct {
+	Op                 Op
+	X, Pattern, Escape Expr
+}
+
 // IsNull is x IS NULL, or x IS NOT NULL when Not is set.
 type IsNull struct {
 	X   Expr
@@ -231,17 +238,18 @@ func (*Commit) stmt()      {}
 func (*Rollback) stmt()    {}
 func (*Explain) stmt()     {}
 
-func (*IntLit) expr()    {}
-func (*StrLit) expr()    {}
-func (*NullLit) expr()   {}
-func (*ColumnRef) expr() {}
-func (*Param) expr()     {}
-func (*Unary) expr()     {}
-func (*Binary) expr()    {}
-func (*IsNull) expr()    {}
-func (*In) expr()        {}
-func (*FuncCall) expr()  {}
-func (*Between) expr()   {}
+func (*IntLit) expr()     {}
+func (*StrLit) expr()     {}
+func (*NullLit) expr()    {}
+func (*ColumnRef) expr()  {}
+func (*Param) expr()      {}
+func (*Unary) expr()      {}
+func (*Binary) expr()     {}
+func (*LikeEscape) expr() {}
+func (*IsNull) expr()     {}
+func (*In) expr()         {}
+func (*FuncCall) expr()   {}
+func (*Between) expr()    {}
 
 func (s *CreateTable) String() string {
 	cols := make([]string, len(s.Columns))
@@ -404,6 +412,10 @@ func (e *Unary) String() string {
 
 func (e *Binary) String() string {
 	return "(" + e.L.String() + " " + e.Op.String() + " " + e.R.String() + ")"
+}
+
+func (e *LikeEscape) String() string {
+	return "(" + e.X.String() + " " + e.Op.String() + " " + e.Pattern.String() + " ESCAPE " + e.Escape.String() + ")"
 }
 
 func (e *IsNull) String() string {

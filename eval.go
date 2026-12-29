@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/retgere5/emberdb/pkg/sql"
 )
@@ -115,6 +116,8 @@ func eval(e sql.Expr, en *env) (interface{}, error) {
 		return evalUnary(e, en)
 	case *sql.Binary:
 		return evalBinary(e, en)
+	case *sql.LikeEscape:
+		return evalText(e.Op, e.X, e.Pattern, e.Escape, en)
 	case *sql.FuncCall:
 		if !isAggregate(e) {
 			return evalScalar(e, en)
@@ -227,7 +230,52 @@ func evalUnary(e *sql.Unary, en *env) (interface{}, error) {
 	return -v, nil
 }
 
+// evalText evaluates || and [NOT] LIKE. A nil escape expression means
+// there is no ESCAPE clause. An expression that evaluates to NULL makes
+// the whole comparison NULL.
+func evalText(op sql.Op, left, right, escape sql.Expr, en *env) (interface{}, error) {
+	l, err := eval(left, en)
+	if err != nil {
+		return nil, err
+	}
+	r, err := eval(right, en)
+	if err != nil || l == nil || r == nil {
+		return nil, err
+	}
+	var esc string
+	if escape != nil {
+		x, err := eval(escape, en)
+		if err != nil || x == nil {
+			return nil, err
+		}
+		var ok bool
+		esc, ok = x.(string)
+		if !ok || !utf8.ValidString(esc) || utf8.RuneCountInString(esc) != 1 {
+			return nil, errors.New("ESCAPE must be a single TEXT character")
+		}
+	}
+	a, ok := l.(string)
+	if !ok {
+		return nil, fmt.Errorf("cannot apply %s to %s", op, typeName(l))
+	}
+	b, ok := r.(string)
+	if !ok {
+		return nil, fmt.Errorf("cannot apply %s to %s", op, typeName(r))
+	}
+	if op == sql.OpConcat {
+		return a + b, nil
+	}
+	match, err := matchLike(a, b, esc)
+	if err != nil {
+		return nil, err
+	}
+	return boolValue(match != (op == sql.OpNotLike)), nil
+}
+
 func evalBinary(e *sql.Binary, en *env) (interface{}, error) {
+	if e.Op == sql.OpConcat || e.Op == sql.OpLike || e.Op == sql.OpNotLike {
+		return evalText(e.Op, e.L, e.R, nil, en)
+	}
 	l, err := eval(e.L, en)
 	if err != nil {
 		return nil, err
@@ -243,19 +291,6 @@ func evalBinary(e *sql.Binary, en *env) (interface{}, error) {
 		return nil, nil
 	}
 	switch e.Op {
-	case sql.OpConcat, sql.OpLike, sql.OpNotLike:
-		a, ok := l.(string)
-		if !ok {
-			return nil, fmt.Errorf("cannot apply %s to %s", e.Op, typeName(l))
-		}
-		b, ok := r.(string)
-		if !ok {
-			return nil, fmt.Errorf("cannot apply %s to %s", e.Op, typeName(r))
-		}
-		if e.Op == sql.OpConcat {
-			return a + b, nil
-		}
-		return boolValue(matchLike(a, b) != (e.Op == sql.OpNotLike)), nil
 	case sql.OpEq, sql.OpNe, sql.OpLt, sql.OpLe, sql.OpGt, sql.OpGe:
 		c, err := compareValues(l, r)
 		if err != nil {

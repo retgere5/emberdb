@@ -307,6 +307,8 @@ func children(e sql.Expr) []sql.Expr {
 		return []sql.Expr{e.X}
 	case *sql.Binary:
 		return []sql.Expr{e.L, e.R}
+	case *sql.LikeEscape:
+		return []sql.Expr{e.X, e.Pattern, e.Escape}
 	case *sql.IsNull:
 		return []sql.Expr{e.X}
 	case *sql.In:

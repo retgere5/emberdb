@@ -64,6 +64,8 @@ var validInputs = []string{
 	"SELECT group, left, right, in, like, between, having, union FROM t WHERE left < right",
 	"SELECT a LIKE 'a%' AND b NOT LIKE 'b_' FROM t",
 	"SELECT like FROM t WHERE NOT c LIKE 'x%'",
+	"SELECT a LIKE '100\\%' ESCAPE '\\' FROM t",
+	"SELECT escape FROM t WHERE a NOT LIKE ? ESCAPE escape AND b = 1",
 	"CREATE TABLE if (default INTEGER, unique TEXT, check TEXT, index INTEGER, foreign TEXT)",
 	"DROP TABLE if",
 	"UPDATE t SET in = 1, like = 2 WHERE on = conflict",

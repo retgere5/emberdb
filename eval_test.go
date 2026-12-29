@@ -87,6 +87,36 @@ func TestEvalLike(t *testing.T) {
 	}
 }
 
+func TestEvalLikeEscape(t *testing.T) {
+	checkEval(t, map[string]interface{}{
+		"'100%' LIKE '100\\%' ESCAPE '\\'":     int64(1),
+		"'1000' NOT LIKE '100!%' ESCAPE '!'":   int64(1),
+		"'a_b' LIKE 'a!_b' ESCAPE '!'":         int64(1),
+		"'a!b' LIKE 'a!!b' ESCAPE '!'":         int64(1),
+		"'a' LIKE '!a' ESCAPE '!'":             int64(1),
+		"'%' LIKE '%%' ESCAPE '%'":             int64(1),
+		"'' LIKE '%%' ESCAPE '%'":              int64(0),
+		"'a_' LIKE 'a__' ESCAPE '_'":           int64(1),
+		"'a%b%c' LIKE '%!%c' ESCAPE '!'":       int64(1),
+		"'a_' LIKE 'a\u732b_' ESCAPE '\u732b'": int64(1),
+		"'a\\x' LIKE 'a\\%'":                   int64(1),
+		"NULL LIKE 'abc' ESCAPE '!'":           nil,
+		"'x' NOT LIKE NULL ESCAPE '!'":         nil,
+		"'x' LIKE 'x' ESCAPE NULL":             nil,
+	}, &env{})
+	for expr, want := range map[string]string{
+		"'x' LIKE 'x' ESCAPE ''":       "ESCAPE must be a single TEXT character",
+		"'x' LIKE 'x' ESCAPE 'ab'":     "ESCAPE must be a single TEXT character",
+		"'x' LIKE 'x' ESCAPE 1":        "ESCAPE must be a single TEXT character",
+		"'x' NOT LIKE 'z!' ESCAPE '!'": "LIKE pattern ends with an escape character",
+		"'' LIKE '!!!' ESCAPE '!'":     "LIKE pattern ends with an escape character",
+	} {
+		if _, err := evalSQL(t, expr, &env{}); err == nil || err.Error() != want {
+			t.Errorf("%s: got %v, want %q", expr, err, want)
+		}
+	}
+}
+
 func TestEvalNull(t *testing.T) {
 	checkEval(t, map[string]interface{}{
 		"NULL + 1":         nil,

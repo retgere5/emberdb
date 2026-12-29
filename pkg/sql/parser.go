@@ -787,10 +787,17 @@ func (p *parser) exprAbove(min int) (Expr, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		if rh > height {
-			height = rh
+		if (b.op == OpLike || b.op == OpNotLike) && p.peek().is(TokIdent, "escape") {
+			p.next()
+			escape, eh, err := p.exprAbove(precCompare + 1)
+			if err != nil {
+				return nil, 0, err
+			}
+			left = &LikeEscape{Op: b.op, X: left, Pattern: right, Escape: escape}
+			height = max(height, rh, eh) + 1
+		} else {
+			left, height = &Binary{Op: b.op, L: left, R: right}, max(height, rh)+1
 		}
-		left, height = &Binary{Op: b.op, L: left, R: right}, height+1
 		// a < b < c reads like a range test but would compare a boolean
 		// with c, so comparisons do not chain.
 		if b.prec == precCompare && p.comparisonNext() {

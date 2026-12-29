@@ -289,6 +289,28 @@ func TestQuotedWordsStayNames(t *testing.T) {
 	}
 }
 
+func TestParseLikeEscape(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"SELECT a LIKE b || '%' escape ? AND c", "SELECT ((a LIKE (b || '%') ESCAPE ?) AND c)"},
+		{"SELECT a NOT LIKE ? ESCAPE e || '' IS NULL", "SELECT ((a NOT LIKE ? ESCAPE (e || '')) IS NULL)"},
+		{"SELECT escape LIKE escape ESCAPE escape", "SELECT (escape LIKE escape ESCAPE escape)"},
+	} {
+		if got := mustParse(t, c.in); got != c.want {
+			t.Errorf("%s\n got  %s\n want %s", c.in, got, c.want)
+		}
+	}
+	for _, in := range []string{
+		"SELECT a LIKE b ESCAPE",
+		"SELECT a LIKE b \"escape\" c",
+		"SELECT a LIKE b ESCAPE c = d",
+		"SELECT a = b ESCAPE c",
+	} {
+		if parseError(in) == "<no error>" {
+			t.Errorf("accepted %s", in)
+		}
+	}
+}
+
 func TestParseInBetween(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"SELECT a IN (1, 2, 3)", "SELECT (a IN (1, 2, 3))"},

@@ -18,8 +18,8 @@ func TestMatchLike(t *testing.T) {
 		{strings.Repeat("a", 1000), strings.Repeat("%", 24) + "z", false},
 	}
 	for _, c := range data {
-		if got := matchLike(c.value, c.pattern); got != c.want {
-			t.Errorf("matchLike(%q, %q) = %v, want %v", c.value, c.pattern, got, c.want)
+		if got, err := matchLike(c.value, c.pattern, ""); err != nil || got != c.want {
+			t.Errorf("matchLike(%q, %q) = %v, %v, want %v", c.value, c.pattern, got, err, c.want)
 		}
 	}
 }

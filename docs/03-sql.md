@@ -195,8 +195,12 @@ Parentheses, `(1 < 2) < 3`, still work for anyone who means it.
 
 `LIKE` and `NOT LIKE` bind like other comparisons. Patterns are case
 sensitive, as in PostgreSQL: `%` matches zero or more characters and `_`
-matches one Unicode code point. There is no `ESCAPE` clause. Both operands
-must be TEXT, and a NULL operand yields NULL.
+matches one Unicode code point. With `ESCAPE`, the character after the
+escape character stands for itself. For example, `price LIKE '100!%' ESCAPE '!'`
+matches only `100%`, and `!!` in the same pattern would match one `!`.
+The operands must be TEXT, and a NULL in any of them gives NULL. The
+escape character must be exactly one Unicode code point. Leaving it at the
+end of the pattern with nothing to escape is an error.
 
 `IN` and `BETWEEN` are comparisons too, and `BETWEEN` holds the one AND in
 the language that is not the logical operator. In `x BETWEEN 1 AND 2 AND
@@ -249,7 +253,7 @@ sides: every hint has a case with its exact message, and statements that use
 those words as names must still parse. LIKE, IN and BETWEEN are not keywords
 either. The parser reads them as operators only where an operator can
 stand, and never when they are written in double quotes, so `"like"` is
-always a name.
+always a name. ESCAPE is special only after a LIKE or NOT LIKE pattern.
 
 ## Printing the tree back
 
